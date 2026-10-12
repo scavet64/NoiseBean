@@ -1,23 +1,20 @@
-FROM maven:3.9.6-eclipse-temurin-21-jammy as build
+FROM maven:3.9-eclipse-temurin-25 AS build
 
 WORKDIR /usr/src/app
 
-#Copy the pom file in and pull its dependencies first since its less likely to change
 COPY pom.xml .
-RUN mvn -B dependency:go-offline
-
 COPY ./src/ ./src/
-RUN mvn install -DskipTests
+
+# Cache the local maven repo across builds so only new/changed dependencies are downloaded
+RUN --mount=type=cache,target=/root/.m2 mvn -B package -DskipTests
 
 ## Build the final image using artifacts from the build step
-FROM openjdk:21-slim
-
-COPY --from=build /usr/src/app/target/NoiseBean*.jar /app/NoiseBean.jar
+FROM eclipse-temurin:25-jre
 
 WORKDIR /app
 
+COPY --from=build /usr/src/app/target/NoiseBean*.jar /app/NoiseBean.jar
+
 RUN mkdir data
 
-ENV PORT 8443
-EXPOSE $PORT
-CMD ["java", "-jar", "NoiseBean.jar"]
+CMD ["java", "--enable-native-access=ALL-UNNAMED", "-jar", "NoiseBean.jar"]

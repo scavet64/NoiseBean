@@ -17,12 +17,19 @@ package com.scavettapps.noisebean.music;
 
 import com.sedmelluq.discord.lavaplayer.player.AudioPlayer;
 import dev.lavalink.youtube.YoutubeAudioSourceManager;
+import dev.lavalink.youtube.YoutubeSourceOptions;
+import dev.lavalink.youtube.clients.AndroidVr;
+import dev.lavalink.youtube.clients.MWeb;
+import dev.lavalink.youtube.clients.Music;
+import dev.lavalink.youtube.clients.Tv;
+import dev.lavalink.youtube.clients.TvHtml5Simply;
+import dev.lavalink.youtube.clients.Web;
 import java.util.AbstractMap;
 import java.util.HashMap;
 import java.util.Map;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
-import net.dv8tion.jda.api.entities.VoiceChannel;
+import net.dv8tion.jda.api.entities.channel.concrete.VoiceChannel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -38,7 +45,29 @@ public class NoiseBeanAudioService {
 
    @Autowired
    public NoiseBeanAudioService(NoiseBeanAudioManager myManager) {
-      YoutubeAudioSourceManager ytSourceManager = new YoutubeAudioSourceManager();
+      YoutubeSourceOptions options = new YoutubeSourceOptions().setAllowSearch(true);
+      // A remote cipher server (yt-cipher) deciphers stream signatures so YouTube player changes don't break playback
+      String cipherUrl = System.getenv("YOUTUBE_CIPHER_URL");
+      if (cipherUrl != null && !cipherUrl.isBlank()) {
+         options.setRemoteCipher(cipherUrl, System.getenv("YOUTUBE_CIPHER_PASSWORD"), "NoiseBean");
+      }
+
+      // Clients that work without sign-in are tried first; Tv only works with OAuth, so it is a last resort
+      YoutubeAudioSourceManager ytSourceManager = new YoutubeAudioSourceManager(
+            options,
+            new Music(),
+            new TvHtml5Simply(),
+            new MWeb(),
+            new Web(),
+            new AndroidVr(),
+            new Tv()
+      );
+
+      // Optional: only sign in to YouTube if a refresh token has been provided
+      String refreshToken = System.getenv("YOUTUBE_REFRESH_TOKEN");
+      if (refreshToken != null && !refreshToken.isBlank()) {
+         ytSourceManager.useOauth2(refreshToken, true);
+      }
       myManager.registerSourceManager(ytSourceManager);
       this.myManager = myManager;
    }

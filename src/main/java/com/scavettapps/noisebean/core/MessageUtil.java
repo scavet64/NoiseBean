@@ -6,16 +6,17 @@
 package com.scavettapps.noisebean.core;
 
 import lombok.extern.slf4j.Slf4j;
-import javax.annotation.Nonnull;
+import jakarta.annotation.Nonnull;
 import org.springframework.stereotype.Service;
 
-import net.dv8tion.jda.api.MessageBuilder;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Message;
-import net.dv8tion.jda.api.entities.MessageChannel;
 import net.dv8tion.jda.api.entities.MessageEmbed;
-import net.dv8tion.jda.api.entities.TextChannel;
+import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
+import net.dv8tion.jda.api.utils.messages.MessageCreateBuilder;
+import net.dv8tion.jda.api.utils.messages.MessageCreateData;
 import net.dv8tion.jda.api.entities.User;
 
 /**
@@ -31,12 +32,12 @@ public class MessageUtil {
       }
       Member member = channel.getGuild().getSelfMember();
       return member == null
-         || !member.hasPermission(channel, Permission.MESSAGE_READ)
-         || !member.hasPermission(channel, Permission.MESSAGE_WRITE);
+         || !member.hasPermission(channel, Permission.VIEW_CHANNEL)
+         || !member.hasPermission(channel, Permission.MESSAGE_SEND);
    }
 
    public static Message sendMessage(MessageEmbed embed, MessageChannel channel) {
-      return sendMessage(new MessageBuilder().setEmbed(embed).build(), channel);
+      return sendMessage(new MessageCreateBuilder().setEmbeds(embed).build(), channel);
    }
 
    public static Message sendMessage(String message, MessageChannel channel) {
@@ -44,10 +45,10 @@ public class MessageUtil {
          log.warn("Tried to send empty message to channel: {}", channel.getName());
          return null;
       }
-      return sendMessage(new MessageBuilder().append(filter(message)).build(), channel);
+      return sendMessage(new MessageCreateBuilder().setContent(filter(message)).build(), channel);
    }
 
-   private static Message sendMessage(@Nonnull Message message, MessageChannel channel) {
+   private static Message sendMessage(@Nonnull MessageCreateData message, MessageChannel channel) {
       if (channel instanceof TextChannel && canNotTalk((TextChannel) channel)) {
          return null;
       }

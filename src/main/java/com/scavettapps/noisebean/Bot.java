@@ -3,6 +3,7 @@
  */
 package com.scavettapps.noisebean;
 
+import club.minnced.discord.jdave.interop.JDaveSessionFactory;
 import com.scavettapps.noisebean.core.ConfigurationException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -20,10 +21,11 @@ import org.springframework.stereotype.Service;
 
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
+import net.dv8tion.jda.api.audio.AudioModuleConfig;
 import net.dv8tion.jda.api.entities.Activity;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
-import net.dv8tion.jda.api.interactions.commands.build.CommandData;
+import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import net.dv8tion.jda.api.requests.GatewayIntent;
 import org.springframework.core.annotation.Order;
@@ -47,9 +49,14 @@ public class Bot {
    @PostConstruct
    public void runBot() throws Exception {
 
-      JDABuilder builder = JDABuilder.create(
-            loadApiKey(),
-            GatewayIntent.getIntents(GatewayIntent.ALL_INTENTS));
+      JDABuilder builder = JDABuilder.createDefault(loadApiKey())
+            .enableIntents(
+                  GatewayIntent.MESSAGE_CONTENT,
+                  GatewayIntent.GUILD_MEMBERS,
+                  GatewayIntent.GUILD_PRESENCES,
+                  GatewayIntent.GUILD_VOICE_STATES,
+                  GatewayIntent.GUILD_MESSAGES
+            );
 
       registerCommands(builder);
 
@@ -57,13 +64,15 @@ public class Bot {
       builder.setBulkDeleteSplittingEnabled(false);
       builder.setActivity(Activity.listening("Cozy Music"));
       builder.enableCache(CacheFlag.ACTIVITY);
+      // Discord requires DAVE (E2EE) for voice connections
+      builder.setAudioModuleConfig(new AudioModuleConfig()
+            .withDaveSessionFactory(new JDaveSessionFactory()));
 
       bot = builder.build();
-
-      // Sets the global command list to the provided commands (removing all others)
       bot.updateCommands().addCommands(
-            new CommandData("ping", "Calculate ping of the bot!"),
-            new CommandData("playtime", "See how much time you've wasted!")
+            Commands.slash("soundboard", "Soundboard :O"),
+            Commands.slash("ping", "Calculate ping of the bot!"),
+            Commands.slash("playtime", "See how much time you've wasted!")
                   .addSubcommands(new SubcommandData("all", "See all the time you've wasted!")
                         .addOption(OptionType.USER, "user", "The user to look up. Defaults to the user taking action if one is not provided", false))
                   .addSubcommands(new SubcommandData("since", "See the time you've wasted since a particular time!")

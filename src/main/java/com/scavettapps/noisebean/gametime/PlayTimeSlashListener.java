@@ -9,18 +9,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import javax.annotation.Nonnull;
+import jakarta.annotation.Nonnull;
 import org.springframework.stereotype.Component;
 import com.google.common.collect.Lists;
 import net.dv8tion.jda.api.EmbedBuilder;
-import net.dv8tion.jda.api.entities.Emoji;
+import net.dv8tion.jda.api.entities.emoji.Emoji;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.User;
-import net.dv8tion.jda.api.events.interaction.ButtonClickEvent;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
-import net.dv8tion.jda.api.interactions.components.Button;
+import net.dv8tion.jda.api.components.actionrow.ActionRow;
+import net.dv8tion.jda.api.components.buttons.Button;
 
 @Component
 public class PlayTimeSlashListener extends ListenerAdapter {
@@ -60,7 +61,7 @@ public class PlayTimeSlashListener extends ListenerAdapter {
    }
 
    @Override
-   public void onSlashCommand(@Nonnull SlashCommandEvent event) {
+   public void onSlashCommandInteraction(@Nonnull SlashCommandInteractionEvent event) {
       if (!event.getName().equals("playtime")) {
          return; // make sure we handle the right command
       }
@@ -89,7 +90,7 @@ public class PlayTimeSlashListener extends ListenerAdapter {
       }
    }
 
-   private void processGetAllPlaytimes(SlashCommandEvent event, User user) {
+   private void processGetAllPlaytimes(SlashCommandInteractionEvent event, User user) {
       var playtimes = this.gameSessionService.getPlayTimeList(user.getId());
       if (playtimes.isEmpty()) {
          event.reply("You didn't play anything :^O").queue();
@@ -103,7 +104,7 @@ public class PlayTimeSlashListener extends ListenerAdapter {
 
       var embed = buildPlaytimeEmbed(titleString, pageToUse, 1, partitionedPlaytimes.size());
       var buttons = buildPageableButtons(1, partitionedPlaytimes.size());
-      event.replyEmbeds(embed).setEphemeral(false).addActionRow(buttons).queue();
+      event.replyEmbeds(embed).setEphemeral(false).addComponents(ActionRow.of(buttons)).queue();
    }
 
    /**
@@ -113,7 +114,7 @@ public class PlayTimeSlashListener extends ListenerAdapter {
     * @param user The user making the action
     * @param sinceString The date since
     */
-   private void processGetPlaytimesSinceDate(SlashCommandEvent event, User user, @Nonnull String sinceString, String toString) {
+   private void processGetPlaytimesSinceDate(SlashCommandInteractionEvent event, User user, @Nonnull String sinceString, String toString) {
       Instant since = datetimeFormatter.parse(sinceString, Instant::from);
       List<GamePlayTime> playtimes;
       String title;
@@ -138,7 +139,7 @@ public class PlayTimeSlashListener extends ListenerAdapter {
       var buttons = buildPageableButtons(1, partitionedPlaytimes.size());
       event.replyEmbeds(embed)
             .setEphemeral(false)
-            .addActionRow(buttons)
+            .addComponents(ActionRow.of(buttons))
             .queue();
 
    }
@@ -149,9 +150,9 @@ public class PlayTimeSlashListener extends ListenerAdapter {
    }
 
    @Override
-   public void onButtonClick(@Nonnull ButtonClickEvent e) {
+   public void onButtonInteraction(@Nonnull ButtonInteractionEvent e) {
 
-      var buttonId = e.getButton().getId();
+      var buttonId = e.getComponentId();
       if (!isButtonPageAction(buttonId)) {
          return;
       }
@@ -206,7 +207,7 @@ public class PlayTimeSlashListener extends ListenerAdapter {
 
       int newPageNumber;
       List<GamePlayTime> playtimesToDisplay;
-      switch (e.getButton().getId()) {
+      switch (e.getComponentId()) {
          case NEXT_BUTTON_NAME:
             newPageNumber = currentPageNumber + 1;
             playtimesToDisplay = partitionedPlaytimes.get(newPageNumber - 1);
@@ -222,7 +223,7 @@ public class PlayTimeSlashListener extends ListenerAdapter {
       var embed = buildPlaytimeEmbed(embeddedTitle, playtimesToDisplay, newPageNumber, partitionedPlaytimes.size());
       var buttons = buildPageableButtons(newPageNumber, partitionedPlaytimes.size());
 
-      e.getInteraction().getMessage().editMessageEmbeds(embed).setActionRow(buttons).queue();
+      e.getInteraction().getMessage().editMessageEmbeds(embed).setComponents(ActionRow.of(buttons)).queue();
       e.deferEdit().queue();
    }
 

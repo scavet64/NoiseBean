@@ -62,7 +62,7 @@ public class NoiseCommand extends AbstractCommand {
          return;
       }
 
-      if (!event.getMember().getVoiceState().inVoiceChannel()) {
+      if (!event.getMember().getVoiceState().inAudioChannel()) {
          chat.sendMessage("You are not in a voice channel :^(");
          return;
       }

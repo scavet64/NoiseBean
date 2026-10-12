@@ -33,7 +33,7 @@ import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.events.guild.GuildLeaveEvent;
-import net.dv8tion.jda.api.events.guild.voice.GuildVoiceLeaveEvent;
+import net.dv8tion.jda.api.events.guild.voice.GuildVoiceUpdateEvent;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 
 @Component
@@ -293,17 +293,20 @@ public class MusicCommand extends AbstractCommand {
    }
 
    @Override
-   public void onGuildVoiceLeave(GuildVoiceLeaveEvent event) {
-      AudioPlayer player = this.noiseBeanAudioService.getPlayer(event.getGuild());
+   public void onGuildVoiceUpdate(GuildVoiceUpdateEvent event) {
+      // Only handle voice leave events
+      if (event.getChannelLeft() != null && event.getChannelJoined() == null) {
+         AudioPlayer player = this.noiseBeanAudioService.getPlayer(event.getGuild());
 
-      if (player == null) {
-         return; // Guild doesn't have a music player
+         if (player == null) {
+            return; // Guild doesn't have a music player
+         }
+         TrackManager manager = this.noiseBeanAudioService.getTrackManager(event.getGuild());
+         manager.getQueuedTracks().stream()
+               .filter(info -> !info.getTrack().equals(this.noiseBeanAudioService.getPlayer(event.getGuild()).getPlayingTrack())
+                     && info.getAuthor().getUser().equals(event.getMember().getUser()))
+               .forEach(manager::remove);
       }
-      TrackManager manager = this.noiseBeanAudioService.getTrackManager(event.getGuild());
-      manager.getQueuedTracks().stream()
-            .filter(info -> !info.getTrack().equals(this.noiseBeanAudioService.getPlayer(event.getGuild()).getPlayingTrack())
-                  && info.getAuthor().getUser().equals(event.getMember().getUser()))
-            .forEach(manager::remove);
    }
 
    @Override
@@ -312,7 +315,7 @@ public class MusicCommand extends AbstractCommand {
    }
 
    private void tryToDelete(Message m) {
-      if (m.getGuild().getSelfMember().hasPermission(m.getTextChannel(), Permission.MESSAGE_MANAGE)) {
+      if (m.getGuild().getSelfMember().hasPermission(m.getChannel().asTextChannel(), Permission.MESSAGE_MANAGE)) {
          m.delete().queue();
       }
    }
@@ -326,7 +329,7 @@ public class MusicCommand extends AbstractCommand {
       Guild guild = author.getGuild();
       this.noiseBeanAudioService.getPlayer(guild); // Make sure this guild has a player.
 
-      msg.getTextChannel().sendTyping().queue();
+      msg.getChannel().asTextChannel().sendTyping().queue();
       myManager.loadItem(
             identifier,
             new ChatBasedAudioLoadResultHandlerImpl(chat, identifier, guild, author, noiseBeanAudioService.getTrackManager(guild)));

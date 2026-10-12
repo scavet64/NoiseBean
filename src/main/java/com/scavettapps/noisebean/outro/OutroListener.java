@@ -17,9 +17,9 @@ package com.scavettapps.noisebean.outro;
 
 import com.scavettapps.noisebean.intro.IntroductionListener;
 import com.scavettapps.noisebean.music.NoiseBeanAudioService;
-import net.dv8tion.jda.api.events.guild.voice.GuildVoiceLeaveEvent;
+import net.dv8tion.jda.api.events.guild.voice.GuildVoiceUpdateEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
-import javax.annotation.Nonnull;
+import jakarta.annotation.Nonnull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -45,24 +45,25 @@ public class OutroListener extends ListenerAdapter {
    }
    
    @Override
-   public void onGuildVoiceLeave(@Nonnull GuildVoiceLeaveEvent event) {
-      
-      UserOutro outro = this.outroService.getUsersOutro(event.getMember().getId());
-      if (outro != null) {
-         String soundPath = outro.getSoundFile().getFilePath();
-         this.noiseBeanAudioService.playSound(
-             soundPath, 
-             event.getGuild(), 
-             event.getMember(), 
-             event.getChannelLeft()
+   public void onGuildVoiceUpdate(@Nonnull GuildVoiceUpdateEvent event) {
+      // Only handle voice leave events
+      if (event.getChannelLeft() != null && event.getChannelJoined() == null) {
+         UserOutro outro = this.outroService.getUsersOutro(event.getMember().getId());
+         if (outro != null) {
+            String soundPath = outro.getSoundFile().getFilePath();
+            this.noiseBeanAudioService.playSound(
+                soundPath, 
+                event.getGuild(), 
+                event.getMember(), 
+                event.getChannelLeft().asVoiceChannel()
+            );
+         }
+         
+         LOGGER.info(
+             "{} left voice chat channel ", 
+             event.getMember().getEffectiveName(), 
+             event.getChannelLeft().getName()
          );
       }
-      
-      LOGGER.info(
-          "{} left voice chat channel ", 
-          event.getMember().getEffectiveName(), 
-          event.getChannelLeft().getName()
-      );
-      super.onGuildVoiceLeave(event);
    }
 }

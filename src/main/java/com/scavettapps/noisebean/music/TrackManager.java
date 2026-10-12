@@ -18,7 +18,7 @@ import java.util.Set;
 import java.util.concurrent.LinkedBlockingQueue;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
-import net.dv8tion.jda.api.entities.VoiceChannel;
+import net.dv8tion.jda.api.entities.channel.concrete.VoiceChannel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,6 +33,7 @@ public class TrackManager extends AudioEventAdapter {
    private final AudioPlayer player;
    private final Queue<AudioInfo> queue;
    private boolean isLooping;
+   private boolean stayConnected;
 
    public TrackManager(AudioPlayer player) {
       this.player = player;
@@ -54,7 +55,7 @@ public class TrackManager extends AudioEventAdapter {
    }
 
    public void queue(AudioTrack track, Member author) {
-      AudioInfo info = new AudioInfo(track, author, author.getVoiceState().getChannel());
+      AudioInfo info = new AudioInfo(track, author, author.getVoiceState().getChannel().asVoiceChannel());
       queue.add(info);
 
       if (player.getPlayingTrack() == null) {
@@ -81,7 +82,9 @@ public class TrackManager extends AudioEventAdapter {
       } else {
          Guild g = queue.poll().getAuthor().getGuild();
          if (queue.isEmpty()) {
-            g.getAudioManager().closeAudioConnection();
+            if (!stayConnected){
+               g.getAudioManager().closeAudioConnection();
+            }
          } else {
             player.playTrack(queue.element().getTrack());
          }
@@ -112,5 +115,9 @@ public class TrackManager extends AudioEventAdapter {
 
    public AudioInfo getTrackInfo(AudioTrack track) {
       return queue.stream().filter(audioInfo -> audioInfo.getTrack().equals(track)).findFirst().orElse(null);
+   }
+
+   public void StayConnected(boolean stayConnected){
+      this.stayConnected = stayConnected;
    }
 }

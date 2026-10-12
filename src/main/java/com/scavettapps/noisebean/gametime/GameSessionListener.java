@@ -10,7 +10,7 @@ import net.dv8tion.jda.api.events.user.UserActivityEndEvent;
 import net.dv8tion.jda.api.events.user.UserActivityStartEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import java.util.ArrayList;
-import javax.annotation.Nonnull;
+import jakarta.annotation.Nonnull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -56,7 +56,7 @@ public class GameSessionListener extends ListenerAdapter {
 
    @Override
    public void onUserActivityEnd(@Nonnull UserActivityEndEvent event) {
-      if (event.getOldActivity().getType() == Activity.ActivityType.DEFAULT) {
+      if (event.getOldActivity().getType() == Activity.ActivityType.PLAYING) {
          var userId = event.getUser().getId();
          var username = event.getUser().getName();
 
@@ -100,7 +100,7 @@ public class GameSessionListener extends ListenerAdapter {
 
    @Override
    public void onUserActivityStart(@Nonnull UserActivityStartEvent event) {
-      if (event.getNewActivity().getType() == Activity.ActivityType.DEFAULT) {
+      if (event.getNewActivity().getType() == Activity.ActivityType.PLAYING) {
 
          var userId = event.getUser().getId();
          var username = event.getUser().getName();

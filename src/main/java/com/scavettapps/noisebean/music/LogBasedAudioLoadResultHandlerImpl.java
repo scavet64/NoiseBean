@@ -22,7 +22,7 @@ import com.sedmelluq.discord.lavaplayer.tools.FriendlyException;
 import com.sedmelluq.discord.lavaplayer.track.AudioPlaylist;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 import net.dv8tion.jda.api.entities.Member;
-import net.dv8tion.jda.api.entities.VoiceChannel;
+import net.dv8tion.jda.api.entities.channel.concrete.VoiceChannel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -46,7 +46,7 @@ public class LogBasedAudioLoadResultHandlerImpl implements AudioLoadResultHandle
    ) {
       this.author = author;
       this.trackManager = trackManager;
-      this.vChan = author.getVoiceState().getChannel();
+      this.vChan = author.getVoiceState().getChannel().asVoiceChannel();
    }
    
    public LogBasedAudioLoadResultHandlerImpl(
