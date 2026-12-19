@@ -12,6 +12,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -24,6 +25,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
+import java.util.function.ToDoubleFunction;
+import java.util.function.ToLongFunction;
 
 /**
  * Turns a year of game and voice sessions into Wrapped stats. Pure: no Spring, no JDA.
@@ -69,7 +73,60 @@ public final class WrappedCalculator {
             gameSpans.getOrDefault(id, new ArrayList<>()),
             voiceSpans.getOrDefault(id, new ArrayList<>()),
             voiceByChannel, names.keySet())));
-      return new Result(members, null);
+      rank(members.values(), RankedStat.GAMING_HOURS, m -> m.gamingTotal().getSeconds());
+      rank(members.values(), RankedStat.VOICE_HOURS, m -> m.voiceTotal().getSeconds());
+      rank(members.values(), RankedStat.LONGEST_SESSION,
+            m -> m.longestSession() == null ? 0 : m.longestSession().length().getSeconds());
+      rank(members.values(), RankedStat.DISTINCT_GAMES, MemberStats::distinctGames);
+
+      List<Span> allGames = gameSpans.values().stream().flatMap(List::stream).toList();
+      List<Span> allVoice = voiceSpans.values().stream().flatMap(List::stream).toList();
+      return new Result(members, serverStats(calc, members, allGames, allVoice, voiceByChannel));
+   }
+
+   /** Fills each member's (mutable) ranks map. Ties share a place; the next place skips ahead. */
+   private static void rank(Collection<MemberStats> members, RankedStat stat, ToLongFunction<MemberStats> value) {
+      for (MemberStats m : members) {
+         long mine = value.applyAsLong(m);
+         long[] above = members.stream().mapToLong(value).filter(v -> v > mine).toArray();
+         long gap = Arrays.stream(above).min().orElse(mine) - mine;
+         m.ranks().put(stat, new Rank(above.length + 1, members.size(), gap));
+      }
+   }
+
+   private record AwardRule(String title, ToDoubleFunction<MemberStats> value, Function<MemberStats, String> detail) {
+   }
+
+   private static final List<AwardRule> AWARDS = List.of(
+         new AwardRule("🎮 Most Hours", m -> m.gamingTotal().getSeconds(), m -> format(m.gamingTotal())),
+         new AwardRule("🎙️ Most Voice", m -> m.voiceTotal().getSeconds(), m -> format(m.voiceTotal())),
+         new AwardRule("🦉 Night Owl", m -> m.nightOwl().getSeconds(),
+               m -> format(m.nightOwl()) + " between midnight and 5am"),
+         new AwardRule("🏃 Marathoner", m -> m.longestSession() == null ? 0 : m.longestSession().length().getSeconds(),
+               m -> format(m.longestSession().length()) + " of " + m.longestSession().label()),
+         new AwardRule("🧭 Explorer", MemberStats::distinctGames, m -> m.distinctGames() + " games"),
+         new AwardRule("💍 Most Loyal", m -> m.topGames().isEmpty() ? 0 : m.topGames().get(0).share(),
+               m -> percent(m.topGames().get(0).share()) + " " + m.topGames().get(0).game()),
+         new AwardRule("🎉 Party Starter", MemberStats::partyStarts, m -> m.partyStarts() + " parties started"),
+         new AwardRule("🤝 Social Butterfly", MemberStats::gamingInVoiceShare,
+               m -> percent(m.gamingInVoiceShare()) + " of gaming in voice"));
+
+   private static String percent(double share) {
+      return Math.round(share * 100) + "%";
+   }
+
+   private static List<Award> awards(Collection<MemberStats> members) {
+      List<Award> awards = new ArrayList<>();
+      for (AwardRule rule : AWARDS) {
+         double best = members.stream().mapToDouble(rule.value()).max().orElse(0);
+         if (best <= 0) {
+            continue; // nobody earned it
+         }
+         List<MemberStats> winners = members.stream().filter(m -> rule.value().applyAsDouble(m) == best).toList();
+         awards.add(new Award(rule.title(), winners.stream().map(MemberStats::name).toList(),
+               rule.detail().apply(winners.get(0))));
+      }
+      return awards;
    }
 
    private record Span(String userId, String label, Instant start, Instant end) {
@@ -225,6 +282,89 @@ public final class WrappedCalculator {
       }
    }
 
+   private static ServerStats serverStats(Calc calc, Map<String, MemberStats> members, List<Span> games,
+         List<Span> voice, Map<String, List<Span>> voiceByChannel) {
+      long gamingTotal = 0;
+      Map<String, Long> byGame = new HashMap<>();
+      Map<LocalDate, Long> byDay = new HashMap<>();
+      Map<Month, Map<String, Long>> gameByMonth = new EnumMap<>(Month.class);
+      for (Span s : games) {
+         gamingTotal += s.length().getSeconds();
+         byGame.merge(s.label(), s.length().getSeconds(), Long::sum);
+         calc.slice(s.start(), s.end(), (hour, part) -> {
+            byDay.merge(hour.toLocalDate(), part, Long::sum);
+            gameByMonth.computeIfAbsent(hour.getMonth(), m -> new HashMap<>()).merge(s.label(), part, Long::sum);
+         });
+      }
+      Map<Month, String> gameOfMonth = new EnumMap<>(Month.class);
+      gameByMonth.forEach((month, perGame) -> gameOfMonth.put(month, top(perGame)));
+      LocalDate busiestDay = top(byDay);
+
+      Map<String, Long> byChannel = new HashMap<>();
+      voice.forEach(s -> byChannel.merge(s.label(), s.length().getSeconds(), Long::sum));
+
+      // Group nights: every member with data in one channel at the same time
+      Map<LocalDate, Long> together = new HashMap<>();
+      if (members.size() >= 2) {
+         Span year = new Span("", "", calc.yearStart(), calc.yearEnd());
+         voiceByChannel.values().forEach(spans -> {
+            List<Span> all = null;
+            for (String id : members.keySet()) {
+               List<Span> mine = coverage(year, spans.stream().filter(s -> s.userId().equals(id)).toList());
+               all = all == null ? mine : intersect(all, mine);
+            }
+            all.forEach(s -> calc.slice(s.start(), s.end(),
+                  (hour, part) -> together.merge(hour.toLocalDate(), part, Long::sum)));
+         });
+      }
+      LocalDate biggestNight = top(together);
+
+      List<MemberStats> list = new ArrayList<>(members.values());
+      List<Duo> duos = new ArrayList<>();
+      for (int i = 0; i < list.size(); i++) {
+         for (int j = i + 1; j < list.size(); j++) {
+            duos.add(new Duo(list.get(i).name(), list.get(j).name(),
+                  list.get(i).overlapWith().get(list.get(j).userId())));
+         }
+      }
+      duos.sort(Comparator.comparing(Duo::together).reversed()); // stable, so ties keep member order
+
+      return new ServerStats(
+            Duration.ofSeconds(gamingTotal),
+            byGame.size(),
+            topGames(byGame, gamingTotal),
+            gameOfMonth,
+            busiestDay,
+            busiestDay == null ? null : Duration.ofSeconds(byDay.get(busiestDay)),
+            Duration.ofSeconds(byChannel.values().stream().mapToLong(Long::longValue).sum()),
+            top(byChannel),
+            together.size(),
+            biggestNight,
+            biggestNight == null ? null : Duration.ofSeconds(together.get(biggestNight)),
+            duos,
+            awards(members.values()));
+   }
+
+   /** Overlap of two merged, sorted span lists. */
+   private static List<Span> intersect(List<Span> a, List<Span> b) {
+      List<Span> out = new ArrayList<>();
+      int i = 0;
+      int j = 0;
+      while (i < a.size() && j < b.size()) {
+         Instant start = max(a.get(i).start(), b.get(j).start());
+         Instant end = min(a.get(i).end(), b.get(j).end());
+         if (end.isAfter(start)) {
+            out.add(new Span("", "", start, end));
+         }
+         if (a.get(i).end().isBefore(b.get(j).end())) {
+            i++;
+         } else {
+            j++;
+         }
+      }
+      return out;
+   }
+
    /** The parts of target that any of the spans cover, merged and in order. */
    private static List<Span> coverage(Span target, List<Span> spans) {
       List<Span> clipped = spans.stream()
@@ -308,7 +448,10 @@ public final class WrappedCalculator {
       return h > 0 ? h + "h " + m + "m" : m + "m";
    }
 
-   /** members is keyed by NoiseBean user id and holds everyone with at least one session in the year. */
+   /**
+    * members is keyed by NoiseBean user id and holds everyone with at least one session in the year. server is
+    * never null; with no data its totals are zero and its lists empty.
+    */
    public record Result(Map<String, MemberStats> members, ServerStats server) {
    }
 
@@ -330,8 +473,9 @@ public final class WrappedCalculator {
 
    /**
     * Shares are 0..1. Nullable fields (longestSession, busiestDay, busiestMonth, peakHour, firstGame, lastGame,
-    * topChannel, longestCall, mostSocialGame) are null when the member has no game or voice data. overlapWith is
-    * keyed by the other member's user id.
+    * topChannel, longestCall, mostSocialGame) are null when the member has no game or voice data. name is never
+    * null. overlapWith is keyed by the other member's user id. gameOfMonth and ranks iterate in calendar and enum
+    * order.
     */
    public record MemberStats(
          String userId,
