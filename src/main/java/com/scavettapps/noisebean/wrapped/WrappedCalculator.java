@@ -28,6 +28,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
 import java.util.function.ToLongFunction;
+import java.util.stream.Collectors;
 
 /**
  * Turns a year of game and voice sessions into Wrapped stats. Pure: no Spring, no JDA.
@@ -111,7 +112,7 @@ public final class WrappedCalculator {
          new AwardRule("🤝 Social Butterfly", MemberStats::gamingInVoiceShare,
                m -> percent(m.gamingInVoiceShare()) + " of gaming in voice"));
 
-   private static String percent(double share) {
+   public static String percent(double share) {
       return Math.round(share * 100) + "%";
    }
 
@@ -124,7 +125,7 @@ public final class WrappedCalculator {
          }
          List<MemberStats> winners = members.stream().filter(m -> rule.value().applyAsDouble(m) == best).toList();
          awards.add(new Award(rule.title(), winners.stream().map(MemberStats::name).toList(),
-               rule.detail().apply(winners.get(0))));
+               winners.stream().map(rule.detail()).distinct().collect(Collectors.joining(" · "))));
       }
       return awards;
    }
@@ -221,9 +222,8 @@ public final class WrappedCalculator {
             List<Span> withOthers = coverage(v, others);
             social.addAll(withOthers);
             alone += secs - seconds(withOthers);
-            for (Span o : others) {
-               overlap.merge(o.userId(), seconds(coverage(v, List.of(o))), Long::sum);
-            }
+            others.stream().collect(Collectors.groupingBy(Span::userId)).forEach(
+                  (other, theirs) -> overlap.merge(other, seconds(coverage(v, theirs)), Long::sum));
             boolean channelWasEmpty = others.stream()
                   .noneMatch(o -> !o.start().isAfter(v.start()) && o.end().isAfter(v.start()));
             boolean someoneJoined = others.stream()

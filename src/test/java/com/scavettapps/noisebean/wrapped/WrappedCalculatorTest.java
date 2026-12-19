@@ -192,6 +192,23 @@ class WrappedCalculatorTest {
    }
 
    @Test
+   void tiedWinnersWithDifferentDetailsAllShowTheirOwn() {
+      game(ALICE, "Factorio", "2026-05-01T20:00", "2026-05-01T23:00");
+      game(BOB, "Valorant", "2026-05-01T20:00", "2026-05-01T23:00");
+
+      assertThat(award("Most Loyal").detail()).isEqualTo("100% Factorio · 100% Valorant");
+   }
+
+   @Test
+   void overlappingDuplicateRowsAreNotCountedTwice() {
+      voice(ALICE, "General", "2026-05-01T20:00", "2026-05-01T22:00");
+      voice(BOB, "General", "2026-05-01T20:00", "2026-05-01T22:00");
+      voice(BOB, "General", "2026-05-01T21:00", "2026-05-01T22:00");
+
+      assertThat(member(ALICE).overlapWith().get(BOB.getId())).isEqualTo(Duration.ofHours(2));
+   }
+
+   @Test
    void awardsNobodyEarnedAreLeftOut() {
       game(ALICE, "Factorio", "2026-05-01T20:00", "2026-05-01T23:00");
 

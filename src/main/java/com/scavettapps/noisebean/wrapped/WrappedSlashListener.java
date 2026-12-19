@@ -1,6 +1,7 @@
 package com.scavettapps.noisebean.wrapped;
 
 import static com.scavettapps.noisebean.wrapped.WrappedCalculator.format;
+import static com.scavettapps.noisebean.wrapped.WrappedCalculator.percent;
 
 import com.scavettapps.noisebean.wrapped.WrappedCalculator.GameTime;
 import com.scavettapps.noisebean.wrapped.WrappedCalculator.MemberStats;
@@ -57,7 +58,7 @@ public class WrappedSlashListener extends ListenerAdapter {
       try {
          Result result = wrappedService.wrapped(year);
          if (server) {
-            if (result.members().isEmpty() || result.server() == null) {
+            if (result.members().isEmpty()) {
                hook.sendMessage("No Wrapped data for the server in " + year).queue();
             } else {
                hook.sendMessageEmbeds(serverEmbeds(result, year)).queue();
@@ -224,10 +225,6 @@ public class WrappedSlashListener extends ListenerAdapter {
       return m.getDisplayName(TextStyle.FULL, Locale.US);
    }
 
-   private static String percent(double share) {
-      return Math.round(share * 100) + "%";
-   }
-
    private static String rankLabel(RankedStat stat) {
       return switch (stat) {
          case GAMING_HOURS -> "Gaming hours";
@@ -239,6 +236,6 @@ public class WrappedSlashListener extends ListenerAdapter {
 
    private static String name(Result result, String userId) {
       MemberStats other = result.members().get(userId);
-      return other == null || other.name() == null ? userId : other.name();
+      return other == null ? userId : other.name();
    }
 }
