@@ -61,11 +61,7 @@ public class GamePlayTime {
       this.playTime = playTime;
    }
 
-   public static Comparator<GamePlayTime> PlayTimeAsc = (GamePlayTime gpt1, GamePlayTime gpt2) -> {
-      return (int) (gpt1.playTime - gpt2.playTime);
-   };
+   public static final Comparator<GamePlayTime> PlayTimeAsc = Comparator.comparingLong(GamePlayTime::getPlayTime);
 
-   public static Comparator<GamePlayTime> PlayTimeDesc = (GamePlayTime gpt1, GamePlayTime gpt2) -> {
-      return (int) (gpt2.playTime - gpt1.playTime);
-   };
+   public static final Comparator<GamePlayTime> PlayTimeDesc = PlayTimeAsc.reversed();
 }

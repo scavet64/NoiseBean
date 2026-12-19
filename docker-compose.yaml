@@ -1,0 +1,47 @@
+services:
+  noisebean:
+    build: .
+    restart: unless-stopped
+    environment:
+      - NOISEBEAN_ADMINID=${NOISEBEAN_ADMINID:?Set NOISEBEAN_ADMINID in .env}
+      - APIKEY=${APIKEY:?Set APIKEY in .env}
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/${POSTGRES_DB:-noisebean}
+      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER:-noisebean}
+      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD:-noisebean}
+      - YOUTUBE_CIPHER_URL=http://yt-cipher:8001
+      - YOUTUBE_CIPHER_PASSWORD=noisebean
+      # Optional: set in .env to sign in to YouTube (not needed normally)
+      - YOUTUBE_REFRESH_TOKEN=${YOUTUBE_REFRESH_TOKEN:-}
+    volumes:
+      - ${NOISEBEAN_DATA_DIR:-./data}:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+      yt-cipher:
+        condition: service_started
+  yt-cipher:
+    # Upstream only publishes a moving "master" tag, so pin a known-good digest.
+    # To upgrade: docker pull ghcr.io/kikkia/yt-cipher:master, test, then update the digest.
+    image: 'ghcr.io/kikkia/yt-cipher@sha256:4c5ec381ff57336cfc24822d2b526a5ad7cd0171f61065a1bbc87bb736842449'
+    environment:
+      - API_TOKEN=noisebean
+    restart: unless-stopped
+  db:
+    image: 'postgres:16-alpine'
+    container_name: db
+    restart: unless-stopped
+    ports:
+      # Only reachable from this machine (for local debugging)
+      - 127.0.0.1:5432:5432
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-noisebean}
+      - POSTGRES_USER=${POSTGRES_USER:-noisebean}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-noisebean}
+      - PGDATA=/var/lib/postgresql/data/pgdata
+    volumes:
+      - ./postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

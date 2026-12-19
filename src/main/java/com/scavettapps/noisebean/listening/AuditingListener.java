@@ -4,12 +4,12 @@
 package com.scavettapps.noisebean.listening;
 
 import lombok.extern.slf4j.Slf4j;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.events.message.react.MessageReactionAddEvent;
 import net.dv8tion.jda.api.events.message.react.MessageReactionRemoveEvent;
 import net.dv8tion.jda.api.events.user.update.UserUpdateOnlineStatusEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
-import javax.annotation.Nonnull;
+import jakarta.annotation.Nonnull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -25,7 +25,7 @@ public class AuditingListener extends ListenerAdapter {
       super.onMessageReactionRemove(event);
       log.info(
             "Reaction [{}] was removed from messageId [{}] by [{}]",
-            event.getReactionEmote().getName(),
+            event.getEmoji().getName(),
             event.getMessageId(),
             event.getMember().getEffectiveName());
    }
@@ -35,7 +35,7 @@ public class AuditingListener extends ListenerAdapter {
       super.onMessageReactionAdd(event);
       log.info(
             "Reaction [{}] was added to messageId [{}] by [{}]",
-            event.getReactionEmote().getName(),
+            event.getEmoji().getName(),
             event.getMessageId(),
             event.getMember().getEffectiveName());
    }
@@ -50,7 +50,7 @@ public class AuditingListener extends ListenerAdapter {
    }
 
    @Override
-   public void onSlashCommand(SlashCommandEvent event) {
+   public void onSlashCommandInteraction(SlashCommandInteractionEvent event) {
       if (!event.getName().equals("ping")) {
          return; // make sure we handle the right command
       }

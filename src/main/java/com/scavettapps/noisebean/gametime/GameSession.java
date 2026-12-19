@@ -13,7 +13,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import javax.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -36,7 +36,7 @@ public class GameSession {
    
    @NotNull
    @ManyToOne
-   @JoinColumn(columnDefinition = "user_id", referencedColumnName = "noisebean_user_id", name = "user_id")
+   @JoinColumn(referencedColumnName = "noisebean_user_id", name = "user_id")
    private NoiseBeanUser userId;
    
    @NotNull
@@ -47,6 +47,12 @@ public class GameSession {
    private Instant sessionStarted = Instant.now();
    
    private Instant sessionEnded;
+
+   /**
+    * Last time the bot confirmed this session was still open. Used as the end time if the bot
+    * goes offline before seeing the game end.
+    */
+   private Instant lastSeen;
    
    @Builder.Default
    private long minPlayed = -1;

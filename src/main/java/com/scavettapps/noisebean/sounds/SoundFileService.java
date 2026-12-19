@@ -103,7 +103,7 @@ public class SoundFileService {
             throw new SoundFileDownloadException("Filename Already Exists");
          }
 
-         CompletableFuture<File> future = attachment.downloadToFile(downloadedFile);
+         CompletableFuture<File> future = attachment.getProxy().downloadToFile(downloadedFile);
          File completedFile = future.get(1, TimeUnit.MINUTES);
 
          SoundFile newFile = new SoundFile(soundFileName, completedFile.getAbsolutePath());

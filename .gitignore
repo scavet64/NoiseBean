@@ -88,3 +88,9 @@ noisebean-sqlite.db
 noisebean.db.mv.db
 
 logs/
+.target
+postgres-data
+
+# Local secrets and runtime data
+.env
+data/

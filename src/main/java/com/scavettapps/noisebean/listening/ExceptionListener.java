@@ -6,7 +6,7 @@ package com.scavettapps.noisebean.listening;
 import com.scavettapps.noisebean.core.MessageSender;
 import net.dv8tion.jda.api.events.ExceptionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
-import javax.annotation.Nonnull;
+import jakarta.annotation.Nonnull;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 

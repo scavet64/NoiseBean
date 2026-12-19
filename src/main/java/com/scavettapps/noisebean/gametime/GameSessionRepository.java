@@ -7,6 +7,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  *
@@ -29,4 +33,13 @@ public interface GameSessionRepository extends JpaRepository<GameSession, Long> 
    Optional<GameSession> findByUserId_IdAndSessionEndedIsNull(String userId);
 
    Optional<GameSession> findByUserId_IdAndGameNameAndSessionEndedIsNull(String userId, String gameName);
+
+   Optional<GameSession> findFirstByUserId_IdAndGameNameAndSessionEndedIsNotNullOrderBySessionEndedDesc(String userId, String gameName);
+
+   List<GameSession> findAllBySessionEndedIsNullAndSessionStartedBefore(Instant instant);
+
+   @Transactional
+   @Modifying
+   @Query("UPDATE GameSession s SET s.lastSeen = :now WHERE s.sessionEnded IS NULL")
+   int markOpenSessionsSeen(@Param("now") Instant now);
 }

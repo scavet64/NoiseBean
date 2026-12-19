@@ -9,8 +9,11 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
@@ -23,6 +26,7 @@ public class GameSessionService {
 
    private final GameSessionRepository gameSessionRepository;
    private final NoiseBeanUserService noiseBeanUserService;
+   private final Instant bootTime = Instant.now();
 
    public GameSessionService(
          GameSessionRepository activeChatterRepository,
@@ -45,10 +49,17 @@ public class GameSessionService {
       // If there is a existing session, end it and start a new one
       NoiseBeanUser user = this.noiseBeanUserService.getNoiseBeanUser(userId);
       this.gameSessionRepository.findByUserId_IdAndSessionEndedIsNull(user.getId())
-            .ifPresent(session -> {
-               session.setSessionEnded(Instant.now());
-               this.gameSessionRepository.save(session);
-            });
+            .ifPresent(session -> closeSession(session, Instant.now()));
+
+      // Discord's start time can predate a session we already recorded (e.g. one closed by
+      // closeStaleSessions while the user kept playing), so don't count that time twice.
+      Instant lastEnded = this.gameSessionRepository
+            .findFirstByUserId_IdAndGameNameAndSessionEndedIsNotNullOrderBySessionEndedDesc(user.getId(), gameName)
+            .map(GameSession::getSessionEnded)
+            .orElse(Instant.MIN);
+      if (startTime.isBefore(lastEnded)) {
+         startTime = lastEnded;
+      }
 
       GameSession newSession = GameSession.builder()
             .gameName(gameName)
@@ -66,17 +77,49 @@ public class GameSessionService {
             user.getId(),
             gameName).orElseThrow(() -> new GameSessionDoesNotExist());
 
-      session.setSessionEnded(Instant.now());
-
-      Instant started = session.getSessionStarted();
-      Instant ended = session.getSessionEnded();
-      session.setMinPlayed(ChronoUnit.MINUTES.between(started, ended));
+      GameSession closed = closeSession(session, Instant.now());
 
       log.info("Ending session of [{}] for [{}] min by [{}]",
             gameName,
-            session.getMinPlayed(),
+            closed.getMinPlayed(),
             userId);
 
+      return closed;
+   }
+
+   /**
+    * Records that all open sessions are still active as of now. If the bot goes down, this is the
+    * best known end time for any game that stops while it's offline.
+    */
+   @Scheduled(fixedRate = 1, timeUnit = TimeUnit.MINUTES)
+   @PreDestroy
+   public void markOpenSessionsSeen() {
+      this.gameSessionRepository.markOpenSessionsSeen(Instant.now());
+   }
+
+   /**
+    * Closes sessions left open from before this boot, using the last time they were seen as the
+    * end time. If the user is still playing, a new session is recorded when the game ends (see
+    * the retroactive path in GameSessionListener), starting where this one left off.
+    */
+   public void closeStaleSessions() {
+      List<GameSession> stale = this.gameSessionRepository.findAllBySessionEndedIsNullAndSessionStartedBefore(bootTime);
+      for (GameSession session : stale) {
+         // Sessions from before lastSeen existed have no known end, so record them as zero length
+         Instant end = session.getLastSeen() != null ? session.getLastSeen() : session.getSessionStarted();
+         GameSession closed = closeSession(session, end);
+         log.warn("Closed stale GameSession [{}] of [{}] for [{}] at [{}] ({} min)",
+               closed.getGameSessionId(),
+               closed.getGameName(),
+               closed.getUserId().getId(),
+               end,
+               closed.getMinPlayed());
+      }
+   }
+
+   private GameSession closeSession(GameSession session, Instant end) {
+      session.setSessionEnded(end);
+      session.setMinPlayed(ChronoUnit.MINUTES.between(session.getSessionStarted(), end));
       return this.gameSessionRepository.save(session);
    }
 
@@ -98,7 +141,7 @@ public class GameSessionService {
 
       var gamePlayTime = new GamePlayTime(gameName);
       for (GameSession session : sessions) {
-         gamePlayTime.addPlayTime(session.calculateTimePlayed(ChronoUnit.MILLIS));
+         gamePlayTime.addPlayTime(Math.max(0, session.calculateTimePlayed(ChronoUnit.MILLIS))); // open sessions return -1
       }
 
       return gamePlayTime;
@@ -154,7 +197,7 @@ public class GameSessionService {
                .findFirst()
                .orElseGet(() -> createAndSaveNewPlayTime(session.getGameName(), gamePlayTimeList));
 
-         playtime.addPlayTime(session.calculateTimePlayed(ChronoUnit.MILLIS));
+         playtime.addPlayTime(Math.max(0, session.calculateTimePlayed(ChronoUnit.MILLIS))); // open sessions return -1
       }
       return gamePlayTimeList;
    }

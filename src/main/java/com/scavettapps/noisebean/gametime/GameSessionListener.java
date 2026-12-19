@@ -6,12 +6,12 @@ package com.scavettapps.noisebean.gametime;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.entities.Activity;
 import net.dv8tion.jda.api.entities.User;
-import net.dv8tion.jda.api.events.interaction.SlashCommandEvent;
+import net.dv8tion.jda.api.events.session.ReadyEvent;
 import net.dv8tion.jda.api.events.user.UserActivityEndEvent;
 import net.dv8tion.jda.api.events.user.UserActivityStartEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import java.util.ArrayList;
-import javax.annotation.Nonnull;
+import jakarta.annotation.Nonnull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -56,9 +56,15 @@ public class GameSessionListener extends ListenerAdapter {
    }
 
    @Override
-   public void onUserActivityEnd(@Nonnull UserActivityEndEvent event) {
-      if (event.getOldActivity().getType() == Activity.ActivityType.DEFAULT) {
+   public void onReady(@Nonnull ReadyEvent event) {
+      // Any session still open from before this boot was never closed because the bot was
+      // offline when the game ended. Close them before handling new activity events.
+      this.gameSessionService.closeStaleSessions();
+   }
 
+   @Override
+   public void onUserActivityEnd(@Nonnull UserActivityEndEvent event) {
+      if (event.getOldActivity().getType() == Activity.ActivityType.PLAYING) {
          var userId = event.getUser().getId();
          var username = event.getUser().getName();
 
@@ -71,7 +77,7 @@ public class GameSessionListener extends ListenerAdapter {
          // Check to make sure that the activity didn't update its rich presence
          for (var activity : event.getMember().getActivities()) {
             if (activity.getName().equals(gameName)) {
-               log.info(
+               log.debug(
                      "Same activity was detected for user: [{} - {}] game: [{}]",
                      userId,
                      username,
@@ -95,14 +101,14 @@ public class GameSessionListener extends ListenerAdapter {
             }
 
          } catch (Exception ex) {
-            log.error("Failed to record ending GameSession for user [{} - {}] and game [{}]", userId, username, gameName);
+            log.error("Failed to record ending GameSession for user [{} - {}] and game [{}]", userId, username, gameName, ex);
          }
       }
    }
 
    @Override
    public void onUserActivityStart(@Nonnull UserActivityStartEvent event) {
-      if (event.getNewActivity().getType() == Activity.ActivityType.DEFAULT) {
+      if (event.getNewActivity().getType() == Activity.ActivityType.PLAYING) {
 
          var userId = event.getUser().getId();
          var username = event.getUser().getName();
@@ -115,7 +121,7 @@ public class GameSessionListener extends ListenerAdapter {
 
          // Check if a session for this game already exists. If not, start one
          if (this.gameSessionService.doesSessionExist(userId, gameName)) {
-            log.info("Active GameSession already existed for user [{} - {}] and game [{}]", userId, username, gameName);
+            log.debug("Active GameSession already existed for user [{} - {}] and game [{}]", userId, username, gameName);
          } else {
             this.gameSessionService.startNewSession(userId, gameName);
             log.info("Started GameSession for user [{} - {}] and game [{}]", userId, username, gameName);

@@ -9,10 +9,10 @@ import com.scavettapps.noisebean.core.MessageSender;
 import com.scavettapps.noisebean.core.MessageUtil;
 
 import java.util.Arrays;
-import javax.annotation.Nonnull;
+import jakarta.annotation.Nonnull;
 import org.springframework.beans.factory.annotation.Value;
-import net.dv8tion.jda.api.entities.ChannelType;
 import net.dv8tion.jda.api.entities.Message;
+import net.dv8tion.jda.api.entities.channel.ChannelType;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import org.springframework.stereotype.Component;
@@ -94,7 +94,7 @@ public abstract class AbstractCommand extends ListenerAdapter {
    }
 
    private String[] commandArgs(Message msg) {
-      String noPrefix = msg.getContentRaw().substring("!".length());
+      String noPrefix = msg.getContentRaw().substring(prefix.length());
       if (!noPrefix.contains(" ")) { // No whitespace -> No args
          return new String[]{};
       }

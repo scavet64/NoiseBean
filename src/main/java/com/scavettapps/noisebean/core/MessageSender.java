@@ -7,11 +7,11 @@ package com.scavettapps.noisebean.core;
 
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.Permission;
-import net.dv8tion.jda.api.entities.ChannelType;
 import net.dv8tion.jda.api.entities.Message;
-import net.dv8tion.jda.api.entities.MessageChannel;
-import net.dv8tion.jda.api.entities.PrivateChannel;
 import net.dv8tion.jda.api.entities.User;
+import net.dv8tion.jda.api.entities.channel.ChannelType;
+import net.dv8tion.jda.api.entities.channel.concrete.PrivateChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
 import net.dv8tion.jda.api.events.message.GenericMessageEvent;
 import org.slf4j.LoggerFactory;
 
@@ -63,7 +63,7 @@ public class MessageSender {
    public List<Message> sendEmbed(String title, String description) {
       List<Message> sentMessages = new ArrayList<>();
       if (event.isFromType(ChannelType.TEXT)
-         && event.getGuild().getSelfMember().hasPermission(event.getTextChannel(), Permission.MESSAGE_EMBED_LINKS)) {
+         && event.getGuild().getSelfMember().hasPermission(event.getChannel().asTextChannel(), Permission.MESSAGE_EMBED_LINKS)) {
          // Check to make sure that the embedded description is not longer than 2048 characters
          List<String> messages = stringSplitter(description, 2040);
          messages.forEach((message) -> {

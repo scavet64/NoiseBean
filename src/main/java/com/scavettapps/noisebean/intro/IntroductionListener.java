@@ -18,9 +18,9 @@ package com.scavettapps.noisebean.intro;
 import com.scavettapps.noisebean.music.NoiseBeanAudioService;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
-import net.dv8tion.jda.api.events.guild.voice.GuildVoiceJoinEvent;
+import net.dv8tion.jda.api.events.guild.voice.GuildVoiceUpdateEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
-import javax.annotation.Nonnull;
+import jakarta.annotation.Nonnull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -46,22 +46,23 @@ public class IntroductionListener extends ListenerAdapter {
    }
 
    @Override
-   public void onGuildVoiceJoin(@Nonnull GuildVoiceJoinEvent event) {
-      LOGGER.info("{} Joined Voice", event.getMember().getEffectiveName());
+   public void onGuildVoiceUpdate(@Nonnull GuildVoiceUpdateEvent event) {
+      // Only handle voice join events
+      if (event.getChannelJoined() != null && event.getChannelLeft() == null) {
+         LOGGER.info("{} Joined Voice", event.getMember().getEffectiveName());
 
-      UserIntroduction introduction = this.introductionService.getUsersIntro(event.getMember().getId());
+         UserIntroduction introduction = this.introductionService.getUsersIntro(event.getMember().getId());
 
-      if (introduction == null) {
-         LOGGER.info("No intro set for user: {} - {}", event.getMember().getId(), event.getMember().getUser().getName());
-         return;
+         if (introduction == null) {
+            LOGGER.info("No intro set for user: {} - {}", event.getMember().getId(), event.getMember().getUser().getName());
+            return;
+         }
+         
+         String context = introduction.getSoundFile().getFilePath();
+         Guild guild = event.getGuild();
+         Member author = event.getMember();
+         
+         noiseBeanAudioService.playSound(context, guild, author);
       }
-      
-      String context = introduction.getSoundFile().getFilePath();
-      Guild guild = event.getGuild();
-      Member author = event.getMember();
-      
-      noiseBeanAudioService.playSound(context, guild, author);
-
-      super.onGuildVoiceJoin(event);
    }
 }
