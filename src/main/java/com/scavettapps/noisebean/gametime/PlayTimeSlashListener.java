@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import jakarta.annotation.Nonnull;
 import org.springframework.stereotype.Component;
-import com.google.common.collect.Lists;
+import java.util.stream.IntStream;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.entities.emoji.Emoji;
 import net.dv8tion.jda.api.entities.MessageEmbed;
@@ -122,7 +122,7 @@ public class PlayTimeSlashListener extends ListenerAdapter {
    }
 
    private void replyWithFirstPage(SlashCommandInteractionEvent event, String title, PageState state) {
-      var partitionedPlaytimes = Lists.partition(lookupPlaytimes(state), PAGE_SIZE);
+      var partitionedPlaytimes = partition(lookupPlaytimes(state), PAGE_SIZE);
       if (partitionedPlaytimes.isEmpty()) {
          event.reply("You didn't play anything :^O").queue();
          return;
@@ -134,6 +134,12 @@ public class PlayTimeSlashListener extends ListenerAdapter {
             .setEphemeral(false)
             .addComponents(ActionRow.of(buttons))
             .queue();
+   }
+
+   private static <T> List<List<T>> partition(List<T> list, int size) {
+      return IntStream.range(0, (list.size() + size - 1) / size)
+            .mapToObj(i -> list.subList(i * size, Math.min(list.size(), (i + 1) * size)))
+            .toList();
    }
 
    private List<GamePlayTime> lookupPlaytimes(PageState state) {
@@ -159,7 +165,7 @@ public class PlayTimeSlashListener extends ListenerAdapter {
       }
 
       var state = PageState.fromButtonId(buttonId);
-      var partitionedPlaytimes = Lists.partition(lookupPlaytimes(state), PAGE_SIZE);
+      var partitionedPlaytimes = partition(lookupPlaytimes(state), PAGE_SIZE);
       if (partitionedPlaytimes.isEmpty()) {
          e.reply("You didn't play anything :^O").setEphemeral(true).queue();
          return;

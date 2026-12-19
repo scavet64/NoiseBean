@@ -11,7 +11,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import jakarta.annotation.Nonnull;
 import org.springframework.stereotype.Component;
-import com.google.common.collect.Lists;
 import com.scavettapps.noisebean.music.NoiseBeanAudioService;
 import lombok.extern.log4j.Log4j2;
 import net.dv8tion.jda.api.EmbedBuilder;
