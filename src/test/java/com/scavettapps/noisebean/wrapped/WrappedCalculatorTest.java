@@ -100,6 +100,75 @@ class WrappedCalculatorTest {
       assertThat(stats.shareOfYear()).isEqualTo(9.0 / (365 * 24));
    }
 
+   @Test
+   void voiceTotalsChannelAndLongestCall() {
+      voice(ALICE, "General", "2026-04-01T20:00", "2026-04-01T23:00");
+      voice(ALICE, "Gaming", "2026-04-02T20:00", "2026-04-02T21:00");
+      voice(ALICE, "General", "2026-04-02T22:00", "2026-04-02T23:00");
+
+      var stats = member(ALICE);
+      assertThat(stats.voiceTotal()).isEqualTo(Duration.ofHours(5));
+      assertThat(stats.voiceSessions()).isEqualTo(3);
+      assertThat(stats.averageCall()).isEqualTo(Duration.ofMinutes(100));
+      assertThat(stats.topChannel()).isEqualTo("General");
+      assertThat(stats.longestCall()).isEqualTo(
+            new WrappedCalculator.Moment("General", Duration.ofHours(3), LocalDate.of(2026, 4, 1)));
+      assertThat(stats.voiceDays()).isEqualTo(2);
+   }
+
+   @Test
+   void memberWithOnlyVoiceDataHasEmptyGamingStats() {
+      voice(ALICE, "General", "2026-04-01T20:00", "2026-04-01T21:00");
+
+      var stats = member(ALICE);
+      assertThat(stats.gamingTotal()).isEqualTo(Duration.ZERO);
+      assertThat(stats.longestSession()).isNull();
+      assertThat(stats.topGames()).isEmpty();
+   }
+
+   @Test
+   void overlapOnlyCountsTheSameChannel() {
+      voice(ALICE, "General", "2026-04-01T20:00", "2026-04-01T22:00");
+      voice(BOB, "General", "2026-04-01T21:00", "2026-04-01T23:00");
+      voice(CAROL, "Gaming", "2026-04-01T20:00", "2026-04-01T22:00");
+
+      assertThat(member(ALICE).overlapWith()).containsExactlyInAnyOrderEntriesOf(Map.of(
+            BOB.getId(), Duration.ofHours(1),
+            CAROL.getId(), Duration.ZERO));
+   }
+
+   @Test
+   void aloneShareIsTimeWithNobodyElseInTheChannel() {
+      voice(ALICE, "General", "2026-04-01T20:00", "2026-04-01T21:00");
+      voice(BOB, "General", "2026-04-01T20:30", "2026-04-01T21:30");
+
+      assertThat(member(ALICE).aloneShare()).isEqualTo(0.5);
+   }
+
+   @Test
+   void partyStarterCountsEmptyChannelJoinsThatSomeoneElseJoins() {
+      voice(ALICE, "General", "2026-04-01T20:00", "2026-04-01T22:00"); // started, Bob joins
+      voice(BOB, "General", "2026-04-01T21:00", "2026-04-01T22:00");   // joined a busy channel
+      voice(CAROL, "Gaming", "2026-04-01T20:00", "2026-04-01T21:00");  // empty, nobody came
+
+      assertThat(member(ALICE).partyStarts()).isEqualTo(1);
+      assertThat(member(BOB).partyStarts()).isZero();
+      assertThat(member(CAROL).partyStarts()).isZero();
+   }
+
+   @Test
+   void gamingInVoiceCountsOnlyTimeWithSomeoneElseInTheChannel() {
+      game(ALICE, "Valorant", "2026-04-01T20:00", "2026-04-01T22:00");
+      game(ALICE, "Factorio", "2026-04-02T20:00", "2026-04-02T22:00");
+      voice(ALICE, "General", "2026-04-01T20:00", "2026-04-01T22:00");
+      voice(BOB, "General", "2026-04-01T20:00", "2026-04-01T21:00");
+      voice(ALICE, "General", "2026-04-02T20:00", "2026-04-02T22:00"); // alone: doesn't count
+
+      var stats = member(ALICE);
+      assertThat(stats.gamingInVoiceShare()).isEqualTo(0.25);
+      assertThat(stats.mostSocialGame()).isEqualTo("Valorant");
+   }
+
    private WrappedCalculator.MemberStats member(NoiseBeanUser user) {
       return result().members().get(user.getId());
    }

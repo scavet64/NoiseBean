@@ -16,10 +16,12 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
 
@@ -41,7 +43,8 @@ public final class WrappedCalculator {
       var calc = new Calc(zone, yearStart, yearEnd);
 
       Map<String, String> names = new LinkedHashMap<>();
-      Map<String, List<Span>> gameSpans = new LinkedHashMap<>();
+      Map<String, List<Span>> gameSpans = new HashMap<>();
+      Map<String, List<Span>> voiceSpans = new HashMap<>();
       for (GameSession g : games) {
          calc.clip(g.getUserId().getId(), g.getGameName(), g.getSessionStarted(), g.getSessionEnded())
                .ifPresent(s -> {
@@ -49,9 +52,23 @@ public final class WrappedCalculator {
                   gameSpans.computeIfAbsent(s.userId(), k -> new ArrayList<>()).add(s);
                });
       }
+      for (VoiceSession v : voice) {
+         calc.clip(v.getUserId().getId(), v.getChannelName(), v.getSessionStarted(), v.getSessionEnded())
+               .ifPresent(s -> {
+                  names.putIfAbsent(s.userId(), v.getUserId().getUsername());
+                  voiceSpans.computeIfAbsent(s.userId(), k -> new ArrayList<>()).add(s);
+               });
+      }
+
+      Map<String, List<Span>> voiceByChannel = new HashMap<>();
+      voiceSpans.values().forEach(list -> list.forEach(
+            s -> voiceByChannel.computeIfAbsent(s.label(), k -> new ArrayList<>()).add(s)));
 
       Map<String, MemberStats> members = new LinkedHashMap<>();
-      names.forEach((id, name) -> members.put(id, calc.member(id, name, gameSpans.get(id))));
+      names.forEach((id, name) -> members.put(id, calc.member(id, name,
+            gameSpans.getOrDefault(id, new ArrayList<>()),
+            voiceSpans.getOrDefault(id, new ArrayList<>()),
+            voiceByChannel, names.keySet())));
       return new Result(members, null);
    }
 
@@ -88,8 +105,10 @@ public final class WrappedCalculator {
          return instant.atZone(zone).toLocalDate();
       }
 
-      MemberStats member(String id, String name, List<Span> gaming) {
+      MemberStats member(String id, String name, List<Span> gaming, List<Span> voice,
+            Map<String, List<Span>> voiceByChannel, Collection<String> memberIds) {
          gaming.sort(Comparator.comparing(Span::start));
+         voice.sort(Comparator.comparing(Span::start));
 
          long total = 0;
          long[] weekendAndNight = new long[2];
@@ -118,33 +137,119 @@ public final class WrappedCalculator {
 
          List<Duration> lengths = gaming.stream().map(Span::length).sorted().toList();
          int n = lengths.size();
-         Duration median = lengths.get((n - 1) / 2).plus(lengths.get(n / 2)).dividedBy(2);
-         Span longest = gaming.stream().max(Comparator.comparing(Span::length)).orElseThrow();
+         Duration median = n == 0 ? Duration.ZERO
+               : lengths.get((n - 1) / 2).plus(lengths.get(n / 2)).dividedBy(2);
+         Span longest = gaming.stream().max(Comparator.comparing(Span::length)).orElse(null);
          long yearSeconds = Duration.between(yearStart, yearEnd).getSeconds();
          Map<Month, String> gameOfMonth = new EnumMap<>(Month.class);
          gameByMonth.forEach((month, perGame) -> gameOfMonth.put(month, top(perGame)));
+
+         // voice
+         long voiceTotal = 0;
+         long alone = 0;
+         int partyStarts = 0;
+         Map<String, Long> byChannel = new HashMap<>();
+         Set<LocalDate> voiceDays = new HashSet<>();
+         List<Span> social = new ArrayList<>(); // my voice time with at least one other member in the channel
+         Map<String, Long> overlap = new LinkedHashMap<>();
+         memberIds.stream().filter(other -> !other.equals(id)).forEach(other -> overlap.put(other, 0L));
+         for (Span v : voice) {
+            long secs = v.length().getSeconds();
+            voiceTotal += secs;
+            byChannel.merge(v.label(), secs, Long::sum);
+            slice(v.start(), v.end(), (hour, part) -> voiceDays.add(hour.toLocalDate()));
+
+            List<Span> others = voiceByChannel.get(v.label()).stream()
+                  .filter(o -> !o.userId().equals(id)).toList();
+            List<Span> withOthers = coverage(v, others);
+            social.addAll(withOthers);
+            alone += secs - seconds(withOthers);
+            for (Span o : others) {
+               overlap.merge(o.userId(), seconds(coverage(v, List.of(o))), Long::sum);
+            }
+            boolean channelWasEmpty = others.stream()
+                  .noneMatch(o -> !o.start().isAfter(v.start()) && o.end().isAfter(v.start()));
+            boolean someoneJoined = others.stream()
+                  .anyMatch(o -> o.start().isAfter(v.start()) && o.start().isBefore(v.end()));
+            if (channelWasEmpty && someoneJoined) {
+               partyStarts++;
+            }
+         }
+         Span longestCall = voice.stream().max(Comparator.comparing(Span::length)).orElse(null);
+
+         // crossover
+         long gamingInVoice = 0;
+         Map<String, Long> socialByGame = new HashMap<>();
+         for (Span g : gaming) {
+            long secs = seconds(coverage(g, social));
+            gamingInVoice += secs;
+            if (secs > 0) {
+               socialByGame.merge(g.label(), secs, Long::sum);
+            }
+         }
+         Map<String, Duration> overlapWith = new LinkedHashMap<>();
+         overlap.forEach((other, secs) -> overlapWith.put(other, Duration.ofSeconds(secs)));
 
          return new MemberStats(id, name,
                Duration.ofSeconds(total),
                (double) total / yearSeconds,
                n,
-               Duration.ofSeconds(total / n),
+               n == 0 ? Duration.ZERO : Duration.ofSeconds(total / n),
                median,
                byGame.size(),
                topGames(byGame, total),
-               new Moment(longest.label(), longest.length(), day(longest.start())),
+               longest == null ? null : new Moment(longest.label(), longest.length(), day(longest.start())),
                longestStreak(byDay.keySet()),
                longestDrought(byDay.keySet()),
                top(byDay),
                top(byMonth),
                top(byHour),
-               (double) weekendAndNight[0] / total,
-               gaming.get(0).label(),
-               gaming.get(n - 1).label(),
+               share(weekendAndNight[0], total),
+               n == 0 ? null : gaming.get(0).label(),
+               n == 0 ? null : gaming.get(n - 1).label(),
                gameOfMonth,
                Duration.ofSeconds(weekendAndNight[1]),
-               Duration.ZERO, 0, Duration.ZERO, null, null, 0, 0, 0, null, 0, Map.of(), Map.of());
+               Duration.ofSeconds(voiceTotal),
+               voice.size(),
+               voice.isEmpty() ? Duration.ZERO : Duration.ofSeconds(voiceTotal / voice.size()),
+               top(byChannel),
+               longestCall == null ? null
+                     : new Moment(longestCall.label(), longestCall.length(), day(longestCall.start())),
+               voiceDays.size(),
+               share(alone, voiceTotal),
+               share(gamingInVoice, total),
+               top(socialByGame),
+               partyStarts,
+               overlapWith,
+               new EnumMap<>(RankedStat.class));
       }
+   }
+
+   /** The parts of target that any of the spans cover, merged and in order. */
+   private static List<Span> coverage(Span target, List<Span> spans) {
+      List<Span> clipped = spans.stream()
+            .filter(s -> s.start().isBefore(target.end()) && s.end().isAfter(target.start()))
+            .map(s -> new Span(target.userId(), target.label(), max(s.start(), target.start()), min(s.end(), target.end())))
+            .sorted(Comparator.comparing(Span::start))
+            .toList();
+      List<Span> merged = new ArrayList<>();
+      for (Span s : clipped) {
+         Span last = merged.isEmpty() ? null : merged.get(merged.size() - 1);
+         if (last != null && !s.start().isAfter(last.end())) {
+            merged.set(merged.size() - 1, new Span(last.userId(), last.label(), last.start(), max(last.end(), s.end())));
+         } else {
+            merged.add(s);
+         }
+      }
+      return merged;
+   }
+
+   private static long seconds(List<Span> spans) {
+      return spans.stream().mapToLong(s -> s.length().getSeconds()).sum();
+   }
+
+   private static double share(long part, long whole) {
+      return whole == 0 ? 0 : (double) part / whole;
    }
 
    private static List<GameTime> topGames(Map<String, Long> byGame, long total) {
