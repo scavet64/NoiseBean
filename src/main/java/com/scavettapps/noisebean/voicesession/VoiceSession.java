@@ -54,6 +54,12 @@ public class VoiceSession {
 
    private Instant sessionEnded;
 
+   /**
+    * Last time the bot confirmed this session was still open. Used as the end time if the bot
+    * goes offline before seeing the user leave.
+    */
+   private Instant lastSeen;
+
    @Builder.Default
    private long length = -1;
 

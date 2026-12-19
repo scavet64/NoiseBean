@@ -15,8 +15,14 @@
  */
 package com.scavettapps.noisebean.voicesession;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  *
@@ -25,4 +31,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface VoiceSessionRepository extends JpaRepository<VoiceSession, Long> {
    
    Optional<VoiceSession> findByUserId_IdAndSessionEndedIsNull(String userId);
+
+   List<VoiceSession> findAllBySessionEndedIsNullAndSessionStartedBefore(Instant instant);
+
+   @Transactional
+   @Modifying
+   @Query("UPDATE VoiceSession s SET s.lastSeen = :now WHERE s.sessionEnded IS NULL")
+   int markOpenSessionsSeen(@Param("now") Instant now);
 }

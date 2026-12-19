@@ -14,9 +14,14 @@
 package com.scavettapps.noisebean.voicesession;
 
 import com.scavettapps.noisebean.users.NoiseBeanUserService;
+import java.util.HashMap;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
+import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.GuildVoiceState;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.events.guild.voice.GuildVoiceUpdateEvent;
+import net.dv8tion.jda.api.events.session.ReadyEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import jakarta.annotation.Nonnull;
 import org.springframework.stereotype.Component;
@@ -62,7 +67,16 @@ public class VoiceSessionListener extends ListenerAdapter {
       
       // Handle voice leave
       if (event.getChannelLeft() != null && event.getChannelJoined() == null) {
+         log.info(
+               "{} left voice chat channel {}",
+               event.getMember().getEffectiveName(),
+               event.getChannelLeft().getName());
+
          var noiseBeanUser = noiseBeanUserService.getNoiseBeanUser(event.getMember().getId());
+         if (noiseBeanUser == null) {
+            log.error("Could not find noiseBeanUser with id {}", event.getMember().getId());
+            return;
+         }
 
          try {
             // Does a session exist for this user?
@@ -77,13 +91,32 @@ public class VoiceSessionListener extends ListenerAdapter {
          } catch (Exception ex) {
             log.error("Failed to record ending VoiceSession for user [{} - {}]",
                   noiseBeanUser.getId(),
-                  noiseBeanUser.getUsername());
+                  noiseBeanUser.getUsername(),
+                  ex);
          }
+      }
+   }
 
-         log.info(
-               "{} left voice chat channel ",
-               event.getMember().getEffectiveName(),
-               event.getChannelLeft().getName());
+   @Override
+   public void onReady(@Nonnull ReadyEvent event) {
+      // Reconcile sessions with who is actually in voice right now, since joins and leaves
+      // that happened while the bot was offline were never seen.
+      Map<String, Member> membersInVoice = new HashMap<>();
+      for (Guild guild : event.getJDA().getGuilds()) {
+         for (GuildVoiceState voiceState : guild.getVoiceStates()) {
+            if (voiceState.inAudioChannel()) {
+               membersInVoice.put(voiceState.getMember().getId(), voiceState.getMember());
+            }
+         }
+      }
+
+      this.voiceSessionService.closeStaleSessions(membersInVoice.keySet());
+
+      for (Member member : membersInVoice.values()) {
+         var noiseBeanUser = noiseBeanUserService.getNoiseBeanUser(member.getId());
+         if (noiseBeanUser != null && !this.voiceSessionService.doesSessionExist(noiseBeanUser)) {
+            this.voiceSessionService.startNewSession(noiseBeanUser, member.getVoiceState().getChannel().getName());
+         }
       }
    }
 }

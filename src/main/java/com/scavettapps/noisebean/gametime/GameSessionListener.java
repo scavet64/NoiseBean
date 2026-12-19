@@ -6,6 +6,7 @@ package com.scavettapps.noisebean.gametime;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.entities.Activity;
 import net.dv8tion.jda.api.entities.User;
+import net.dv8tion.jda.api.events.session.ReadyEvent;
 import net.dv8tion.jda.api.events.user.UserActivityEndEvent;
 import net.dv8tion.jda.api.events.user.UserActivityStartEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
@@ -55,6 +56,13 @@ public class GameSessionListener extends ListenerAdapter {
    }
 
    @Override
+   public void onReady(@Nonnull ReadyEvent event) {
+      // Any session still open from before this boot was never closed because the bot was
+      // offline when the game ended. Close them before handling new activity events.
+      this.gameSessionService.closeStaleSessions();
+   }
+
+   @Override
    public void onUserActivityEnd(@Nonnull UserActivityEndEvent event) {
       if (event.getOldActivity().getType() == Activity.ActivityType.PLAYING) {
          var userId = event.getUser().getId();
@@ -93,7 +101,7 @@ public class GameSessionListener extends ListenerAdapter {
             }
 
          } catch (Exception ex) {
-            log.error("Failed to record ending GameSession for user [{} - {}] and game [{}]", userId, username, gameName);
+            log.error("Failed to record ending GameSession for user [{} - {}] and game [{}]", userId, username, gameName, ex);
          }
       }
    }
