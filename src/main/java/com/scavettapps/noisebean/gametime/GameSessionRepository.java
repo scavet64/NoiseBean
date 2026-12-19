@@ -38,6 +38,8 @@ public interface GameSessionRepository extends JpaRepository<GameSession, Long> 
 
    List<GameSession> findAllBySessionEndedIsNullAndSessionStartedBefore(Instant instant);
 
+   List<GameSession> findAllBySessionStartedBeforeAndSessionEndedAfter(Instant yearEnd, Instant yearStart);
+
    @Transactional
    @Modifying
    @Query("UPDATE GameSession s SET s.lastSeen = :now WHERE s.sessionEnded IS NULL")

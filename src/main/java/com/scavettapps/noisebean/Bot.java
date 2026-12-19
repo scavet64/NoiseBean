@@ -26,6 +26,7 @@ import net.dv8tion.jda.api.entities.Activity;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
+import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import net.dv8tion.jda.api.requests.GatewayIntent;
 import org.springframework.core.annotation.Order;
@@ -78,8 +79,19 @@ public class Bot {
                   .addSubcommands(new SubcommandData("since", "See the time you've wasted since a particular time!")
                         .addOption(OptionType.STRING, "from", "Get playtimes from this date. Formatted like: M/d/yyyy", true)
                         .addOption(OptionType.STRING, "to", "Get playtimes until this date. Formatted like: M/d/yyyy", false)
-                        .addOption(OptionType.USER, "user", "The user to look up. Defaults to the user taking action if one is not provided", false)))
+                        .addOption(OptionType.USER, "user", "The user to look up. Defaults to the user taking action if one is not provided", false)),
+            Commands.slash("wrapped", "Your year in review!")
+                  .addSubcommands(new SubcommandData("me", "See a member's year in review")
+                        .addOption(OptionType.USER, "user", "The user to look up. Defaults to you", false)
+                        .addOptions(yearOption()))
+                  .addSubcommands(new SubcommandData("server", "See the whole server's year in review")
+                        .addOptions(yearOption())))
             .queue();
+   }
+
+   private static OptionData yearOption() {
+      return new OptionData(OptionType.INTEGER, "year", "The year to look back on. Defaults to this year", false)
+            .setRequiredRange(2000, 3000);
    }
 
    @PreDestroy

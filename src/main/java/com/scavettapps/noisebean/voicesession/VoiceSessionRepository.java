@@ -34,6 +34,8 @@ public interface VoiceSessionRepository extends JpaRepository<VoiceSession, Long
 
    List<VoiceSession> findAllBySessionEndedIsNullAndSessionStartedBefore(Instant instant);
 
+   List<VoiceSession> findAllBySessionStartedBeforeAndSessionEndedAfter(Instant yearEnd, Instant yearStart);
+
    @Transactional
    @Modifying
    @Query("UPDATE VoiceSession s SET s.lastSeen = :now WHERE s.sessionEnded IS NULL")
